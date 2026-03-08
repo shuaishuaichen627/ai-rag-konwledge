@@ -1,17 +1,18 @@
-package cn.bugstack.xfg.dev.tech.trigger.http;
+package cn.bugstack.cy.dev.tech.trigger.http;
 
-import cn.bugstack.xfg.dev.tech.api.IRAGService;
-import cn.bugstack.xfg.dev.tech.api.response.Response;
+//import cn.chenyi.xfg.dev.tech.api.IRAGService;
+import cn.bugstack.cy.dev.tech.api.IRAGService;
+import cn.bugstack.cy.dev.tech.api.response.Response;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.redisson.api.RList;
 import org.redisson.api.RedissonClient;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.ollama.OllamaChatClient;
+//import org.springframework.ai.ollama.OllamaChatClient;
+import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.PgVectorStore;
@@ -33,7 +34,7 @@ import java.util.List;
 public class RAGController implements IRAGService {
 
     @Resource
-    private OllamaChatClient ollamaChatClient;
+    private OllamaChatModel ollamaChatModel;
     @Resource
     private TokenTextSplitter tokenTextSplitter;
     @Resource

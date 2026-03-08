@@ -49,7 +49,8 @@
 
         <dependency>
             <groupId>cn.bugstack</groupId>
-            <artifactId>xfg-dev-tech-api</artifactId>
+            <artifactId>xfg-dev-tech-http</artifactId>
+            <version>1.0-SNAPSHOT</version>
         </dependency>
         <dependency>
             <groupId>org.redisson</groupId>
@@ -60,6 +61,10 @@
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
         </dependency>
 
     </dependencies>

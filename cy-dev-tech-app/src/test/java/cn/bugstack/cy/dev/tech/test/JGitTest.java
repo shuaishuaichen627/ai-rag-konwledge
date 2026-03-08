@@ -1,4 +1,4 @@
-package cn.bugstack.xfg.dev.tech.test;
+package cn.chenyi.xfg.dev.tech.test;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

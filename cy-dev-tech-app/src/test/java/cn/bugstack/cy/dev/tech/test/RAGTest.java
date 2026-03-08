@@ -1,4 +1,4 @@
-package cn.bugstack.xfg.dev.tech.test;
+package cn.chenyi.xfg.dev.tech.test;
 
 import com.alibaba.fastjson.JSON;
 import jakarta.annotation.Resource;
