@@ -1,8 +1,8 @@
-package cn.bugstack.cy.dev.tech.trigger.http;
+package cn.bugstack.xfg.dev.tech.trigger.http;
 
 //import cn.chenyi.xfg.dev.tech.api.IRAGService;
-import cn.bugstack.cy.dev.tech.api.IRAGService;
-import cn.bugstack.cy.dev.tech.api.response.Response;
+import cn.bugstack.xfg.dev.tech.api.IRAGService;
+import cn.bugstack.xfg.dev.tech.api.response.Response;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;

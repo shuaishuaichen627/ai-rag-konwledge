@@ -1,7 +1,7 @@
-package cn.bugstack.cy.dev.tech.trigger.http;
+package cn.bugstack.xfg.dev.tech.trigger.http;
 
 
-import cn.bugstack.cy.dev.tech.api.IAiService;
+import cn.bugstack.xfg.dev.tech.api.IAiService;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import jakarta.annotation.Resource;

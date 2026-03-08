@@ -1,6 +1,6 @@
-package cn.bugstack.cy.dev.tech.api;
+package cn.bugstack.xfg.dev.tech.api;
 
-import cn.bugstack.cy.dev.tech.api.response.Response;
+import cn.bugstack.xfg.dev.tech.api.response.Response;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;

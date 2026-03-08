@@ -1,58 +1,166 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AiRagKnowledge - By 小傅哥</title>
+    <title>AI RAG Knowledge - 智能对话助手</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/highlight.js/highlight.min.js"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js/styles/github.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js/styles/atom-one-light.min.css">
     <link rel="stylesheet" href="css/index.css">
+    <style>
+        * {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+        }
+        
+        body {
+            background: #f8f9fa;
+        }
+        
+        .message-container {
+            max-height: 300px;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+        
+        .message-container.expanded {
+            max-height: none;
+        }
+        
+        .expand-button {
+            background: linear-gradient(to bottom, transparent, white);
+            padding-top: 40px;
+        }
+        
+        .user-message {
+            background: #e3f2fd;
+            border-radius: 18px;
+            padding: 12px 16px;
+            max-width: fit-content;
+            margin-left: auto;
+        }
+        
+        .ai-message {
+            background: white;
+            border-radius: 18px;
+            padding: 20px 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .chat-bubble {
+            animation: slideUp 0.3s ease-out;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .input-area {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+        }
+        
+        .sidebar-item:hover {
+            background: #e8f0fe;
+        }
+        
+        .sidebar-item.active {
+            background: #e8f0fe;
+            border-left: 3px solid #1976d2;
+        }
+        
+        pre {
+            background: #f5f5f5 !important;
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+        }
+        
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: #dadce0;
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: #bdc1c6;
+        }
+    </style>
 </head>
-<body class="h-screen flex flex-col bg-gray-50">
+<body class="h-screen flex flex-col">
 <!-- Top Navigation -->
-<nav class="border-b bg-white px-4 py-2 flex items-center gap-2">
-    <button id="toggleSidebar" class="p-2 hover:bg-gray-100 rounded-lg">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sidebar-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+<nav class="bg-white border-b border-gray-200 px-6 py-3 flex items-center gap-3">
+    <button id="toggleSidebar" class="p-2 hover:bg-gray-100 rounded-full transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path id="sidebarIconPath" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
         </svg>
     </button>
 
-    <button id="newChatBtn" class="flex items-center gap-2 px-3 py-2 hover:bg-gray-100 rounded-lg">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <h1 class="text-xl font-semibold text-gray-800">AI 助手</h1>
+
+    <button id="newChatBtn" class="ml-4 flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-full transition-all duration-200">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
         </svg>
-        新聊天
+        <span class="font-medium text-gray-700">新对话</span>
     </button>
 
-    <div class="flex-1 flex items-center gap-4">
-        <select id="aiModel" class="px-3 py-2 border rounded-lg flex-1 max-w-xs">
-            <option value="ollama" model="deepseek-r1:1.5b">deepseek-r1:1.5b</option>
-            <option value="openai" model="gpt-4o">gpt-4o</option>
+    <div class="flex-1"></div>
+
+    <div class="flex items-center gap-3">
+        <select id="aiModel" class="px-4 py-2 border border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors text-sm">
+            <option value="ollama" model="deepseek-r1:1.5b">🤖 DeepSeek R1</option>
+            <option value="openai" model="gpt-4o">✨ GPT-4o</option>
         </select>
 
-        <select id="ragSelect" class="px-3 py-2 border rounded-lg flex-1 max-w-xs">
-            <option value="">选择一个知识库</option>
+        <select id="ragSelect" class="px-4 py-2 border border-gray-300 rounded-full focus:border-blue-500 focus:outline-none transition-colors text-sm">
+            <option value="">📚 选择知识库</option>
         </select>
-    </div>
 
-    <div class="flex items-center gap-2">
-        <div class="relative group">
-            <button id="uploadMenuButton" class="p-2 hover:bg-gray-100 rounded-lg flex items-center gap-1">
-                🐙上传知识
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+        <button id="clearMemoryBtn" class="p-2 hover:bg-gray-100 rounded-full transition-all duration-200" title="清除当前会话记忆">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+        </button>
+
+        <button id="elkConfigBtn" class="flex items-center gap-2 px-4 py-2 rounded-full transition-all duration-200" title="ELK 日志分析">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span class="font-medium text-sm">ELK MCP</span>
+            <div id="elkStatusDot" class="w-2 h-2 rounded-full bg-gray-400"></div>
+        </button>
+        
+        <div class="relative">
+            <button id="uploadMenuButton" class="p-2 hover:bg-gray-100 rounded-full transition-all duration-200">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
             </button>
 
-            <!-- 下拉菜单 -->
-            <div class="hidden absolute right-0 mt-2 w-48 bg-white border rounded-md shadow-lg z-50" id="uploadMenu">
-                <a href="upload.html" target="_blank" class="block px-4 py-2 text-gray-700 hover:bg-gray-100">
+            <div class="hidden absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-xl z-50 border border-gray-200" id="uploadMenu">
+                <a href="upload.html" target="_blank" class="block px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-t-lg transition-colors text-sm">
                     📁 上传文件
                 </a>
-                <a href="git.html" target="_blank" class="block px-4 py-2 text-gray-700 hover:bg-gray-100">
+                <a href="git.html" target="_blank" class="block px-4 py-3 text-gray-700 hover:bg-gray-50 rounded-b-lg transition-colors text-sm">
                     ⎇ 解析仓库（Git）
                 </a>
             </div>
@@ -61,51 +169,47 @@
 </nav>
 
 <div class="flex-1 flex overflow-hidden">
-    <!-- 侧边栏结构 -->
-    <aside id="sidebar" class="w-64 bg-white border-r overflow-y-auto transition-all duration-300 ease-in-out">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="w-72 bg-white border-r border-gray-200 overflow-y-auto transition-all duration-300 ease-in-out">
         <div class="p-4">
-            <h2 class="font-bold mb-2 text-lg">聊天列表</h2>
-            <ul id="chatList" class="space-y-1">
-                <!-- 聊天列表项结构修改 -->
-            </ul>
+            <h2 class="font-medium mb-3 text-sm text-gray-600 px-3">对话历史</h2>
+            <ul id="chatList" class="space-y-1"></ul>
         </div>
     </aside>
 
     <!-- Main Content -->
-    <div class="flex-1 flex flex-col overflow-hidden">
+    <div class="flex-1 flex flex-col overflow-hidden bg-white">
         <!-- Chat Area -->
-        <main class="flex-1 overflow-auto p-4" id="chatArea">
+        <main class="flex-1 overflow-auto px-4 py-6" id="chatArea">
             <div id="welcomeMessage" class="flex items-center justify-center h-full">
-                <div class="bg-white p-6 rounded-lg shadow-md text-center">
-                    <div class="flex items-center gap-2 justify-center text-gray-500 mb-4">
-                        <span class="w-2 h-2 bg-green-500 rounded-full"></span>
-                        Ollama 正在运行 🐏
-                    </div>
-                    <p class="text-gray-600">开始新的对话吧！</p>
+                <div class="text-center max-w-md">
+                    <div class="text-6xl mb-6">🤖</div>
+                    <h1 class="text-3xl font-semibold text-gray-800 mb-3">你好，我是 AI 助手</h1>
+                    <p class="text-gray-600">有什么可以帮助你的吗？</p>
                 </div>
             </div>
         </main>
 
         <!-- Input Area -->
-        <div class="p-4">
+        <div class="p-6 border-t border-gray-200">
             <div class="max-w-4xl mx-auto">
-                <div class="border rounded-lg bg-white">
+                <div class="input-area">
                     <div class="flex flex-col">
-                            <textarea
-                                    id="messageInput"
-                                    class="w-full px-3 py-2 min-h-[100px] focus:outline-none resize-none"
-                                    placeholder="输入一条消息..."></textarea>
-                        <div class="flex items-center justify-between px-3 py-2 border-t">
-                            <div class="flex items-center gap-2">
-                                <button class="p-2 hover:bg-gray-100 rounded-lg">🌐</button>
+                        <textarea
+                            id="messageInput"
+                            class="w-full px-6 py-4 min-h-[60px] max-h-[200px] focus:outline-none resize-none bg-transparent"
+                            placeholder="输入消息..."></textarea>
+                        <div class="flex items-center justify-between px-6 pb-4">
+                            <div class="text-xs text-gray-500">
+                                Shift + Enter 换行
                             </div>
                             <button
-                                    id="submitBtn"
-                                    class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 flex items-center gap-2">
-                                提交
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                id="submitBtn"
+                                class="px-6 py-2.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 flex items-center gap-2 transition-all duration-200 shadow-sm hover:shadow-md">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                                 </svg>
+                                <span class="font-medium">发送</span>
                             </button>
                         </div>
                     </div>
@@ -114,6 +218,70 @@
         </div>
     </div>
 </div>
+
+<!-- ELK 配置弹窗 -->
+<div id="elkConfigModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+        <div class="flex items-center justify-between p-6 border-b">
+            <h3 class="text-lg font-semibold text-gray-900">ELK MCP 状态</h3>
+            <button id="closeElkModal" class="text-gray-400 hover:text-gray-600">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+        
+        <div class="p-6 space-y-4">
+            <div class="flex items-center gap-3 p-4 bg-blue-50 rounded-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div class="flex-1">
+                    <div class="font-medium text-gray-900">Spring AI MCP 集成</div>
+                    <div class="text-sm text-gray-600">通过配置文件或环境变量配置</div>
+                </div>
+            </div>
+            
+            <div class="space-y-3">
+                <div class="text-sm text-gray-700">
+                    <strong>配置方式 1：环境变量</strong>
+                    <pre class="mt-2 p-3 bg-gray-100 rounded text-xs overflow-x-auto">ELASTICSEARCH_URL=http://localhost:9200
+ELASTICSEARCH_USER=elastic
+ELASTICSEARCH_PASSWORD=changeme</pre>
+                </div>
+                
+                <div class="text-sm text-gray-700">
+                    <strong>配置方式 2：application-mcp.yml</strong>
+                    <pre class="mt-2 p-3 bg-gray-100 rounded text-xs overflow-x-auto">spring:
+  ai:
+    mcp:
+      client:
+        transport:
+          stdio:
+            servers:
+              elk:
+                command: node
+                args:
+                  - mcp-services/elk/index.js</pre>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2 text-sm text-gray-600 bg-green-50 p-3 rounded-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>配置后重启应用即可使用</span>
+            </div>
+        </div>
+        
+        <div class="flex items-center justify-end p-6 border-t bg-gray-50 rounded-b-lg">
+            <button id="closeElkModalBtn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                知道了
+            </button>
+        </div>
+    </div>
+</div>
+
 <script src="js/index.js"></script>
 </body>
 </html>

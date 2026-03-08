@@ -8,8 +8,9 @@ const toggleSidebarBtn = document.getElementById('toggleSidebar');
 const sidebar = document.getElementById('sidebar');
 let currentEventSource = null;
 let currentChatId = null;
+let elkConnected = false; // ELK 连接状态
 
-// 获取知识库列表
+// 获取知识库列表和初始化
 document.addEventListener('DOMContentLoaded', function() {
     // 获取知识库列表
     const loadRagOptions = () => {
@@ -36,8 +37,31 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     };
 
-    // 初始化加载
+    // 初始化加载知识库
     loadRagOptions();
+    
+    // 检查 ELK MCP 状态
+    checkElkMcpStatus();
+    
+    // 初始化聊天列表和恢复上次的聊天
+    updateChatList();
+    const savedChatId = localStorage.getItem('currentChatId');
+    console.log('页面加载，savedChatId:', savedChatId);
+    if (savedChatId && localStorage.getItem(`chat_${savedChatId}`)) {
+        console.log('恢复聊天:', savedChatId);
+        loadChat(savedChatId);
+    } else {
+        console.log('没有保存的聊天或聊天数据不存在，显示欢迎消息');
+        // 如果没有保存的聊天，显示欢迎消息
+        welcomeMessage.style.display = 'flex';
+    }
+    
+    updateSidebarIcon();
+    
+    // Initial check for mobile devices
+    if (window.innerWidth <= 768) {
+        sidebar.classList.add('-translate-x-full');
+    }
 });
 
 function createNewChat() {
@@ -51,6 +75,22 @@ function createNewChat() {
     }));
     updateChatList();
     clearChatArea();
+    
+    // 清除服务器端的会话记忆
+    clearServerMemory();
+}
+
+function clearServerMemory() {
+    if (!currentChatId) return;
+    
+    const aiModelSelect = document.getElementById('aiModel');
+    const aiModelValue = aiModelSelect.value;
+    
+    fetch(`http://localhost:8090/api/v1/${aiModelValue}/clear_memory?conversationId=${encodeURIComponent(currentChatId)}`, {
+        method: 'POST'
+    }).catch(error => {
+        console.error('清除记忆失败:', error);
+    });
 }
 
 function deleteChat(chatId) {
@@ -89,15 +129,23 @@ function updateChatList() {
         }
 
         const li = document.createElement('li');
-        li.className = `chat-item flex items-center justify-between p-2 hover:bg-gray-100 rounded-lg cursor-pointer transition-colors ${chatId === currentChatId? 'bg-blue-50' : ''}`;
+        li.className = `sidebar-item chat-item flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg cursor-pointer transition-all duration-200 ${chatId === currentChatId? 'active' : ''}`;
         li.innerHTML = `
-            <div class="flex-1">
-                <div class="text-sm font-medium">${chatData.name}</div>
-                <div class="text-xs text-gray-400">${new Date(parseInt(chatId)).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })}</div>
+            <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium text-gray-800 truncate">${chatData.name}</div>
+                <div class="text-xs text-gray-500 mt-0.5">${new Date(parseInt(chatId)).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}</div>
             </div>
             <div class="chat-actions flex items-center gap-1 opacity-0 transition-opacity duration-200">
-                <button class="p-1 hover:bg-gray-200 rounded text-gray-500" onclick="renameChat('${chatId}')">重命名</button>
-                <button class="p-1 hover:bg-red-200 rounded text-red-500" onclick="deleteChat('${chatId}')">删除</button>
+                <button class="p-1.5 hover:bg-gray-200 rounded text-gray-600 transition-colors" onclick="renameChat('${chatId}')" title="重命名">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                    </svg>
+                </button>
+                <button class="p-1.5 hover:bg-red-100 rounded text-red-600 transition-colors" onclick="deleteChat('${chatId}')" title="删除">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                </button>
             </div>
         `;
         li.addEventListener('click', (e) => {
@@ -173,14 +221,24 @@ function renameChat(chatId) {
 }
 
 function loadChat(chatId) {
+    console.log('📂 加载聊天:', chatId);
     currentChatId = chatId;
     localStorage.setItem('currentChatId', chatId);
+    
+    const chatDataStr = localStorage.getItem(`chat_${chatId}`);
+    const chatData = JSON.parse(chatDataStr || '{"name": "新聊天", "messages": []}');
+    console.log('📊 聊天数据:', chatData.messages.length, '条消息');
+    
     clearChatArea();
-    const chatData = JSON.parse(localStorage.getItem(`chat_${chatId}`) || { messages: [] });
-    chatData.messages.forEach(msg => {
-        appendMessage(msg.content, msg.isAssistant, false);
-    });
-    updateChatList()
+    
+    if (chatData.messages && chatData.messages.length > 0) {
+        chatData.messages.forEach((msg, index) => {
+            console.log(`  ${index + 1}. [${msg.isAssistant ? 'AI' : '用户'}] ${msg.content.substring(0, 30)}...`);
+            displayMessage(msg.content, msg.isAssistant);
+        });
+    }
+    
+    updateChatList();
 }
 
 function clearChatArea() {
@@ -188,62 +246,200 @@ function clearChatArea() {
     welcomeMessage.style.display = 'flex';
 }
 
-function appendMessage(content, isAssistant = false, saveToStorage = true) {
-    welcomeMessage.style.display = 'none';
-    const messageDiv = document.createElement('div');
-    messageDiv.className = `max-w-4xl mx-auto mb-4 p-4 rounded-lg ${isAssistant ? 'bg-gray-100' : 'bg-white border'} markdown-body relative`;
-
-    const renderedContent = DOMPurify.sanitize(marked.parse(content));
-    messageDiv.innerHTML = renderedContent;
-
-    // 添加复制按钮
-    const copyBtn = document.createElement('button');
-    copyBtn.className = 'absolute top-2 right-2 p-1 bg-gray-200 rounded-md text-xs';
-    copyBtn.textContent = '复制';
-    copyBtn.onclick = () => {
-        navigator.clipboard.writeText(content).then(() => {
-            copyBtn.textContent = '已复制';
-            setTimeout(() => copyBtn.textContent = '复制', 2000);
-        });
-    };
-    messageDiv.appendChild(copyBtn);
-
-    chatArea.appendChild(messageDiv);
-    chatArea.scrollTop = chatArea.scrollHeight;
-
-    // 仅在需要时保存到本地存储
-    if (saveToStorage && currentChatId) {
-        // 确保读取和保存完整的数据结构
-        const chatData = JSON.parse(localStorage.getItem(`chat_${currentChatId}`) || '{"name": "新聊天", "messages": []}');
-        chatData.messages.push({ content, isAssistant });
-        localStorage.setItem(`chat_${currentChatId}`, JSON.stringify(chatData));
+// 保存消息到 localStorage（不渲染）
+function saveMessageToStorage(content, isAssistant) {
+    if (!currentChatId) {
+        console.error('❌ 无法保存消息：currentChatId 为空');
+        return;
     }
+    
+    const chatData = JSON.parse(localStorage.getItem(`chat_${currentChatId}`) || '{"name": "新聊天", "messages": []}');
+    chatData.messages.push({ content, isAssistant });
+    localStorage.setItem(`chat_${currentChatId}`, JSON.stringify(chatData));
+    console.log(`💾 [${isAssistant ? 'AI' : '用户'}] 消息已保存，总数: ${chatData.messages.length}`);
 }
 
- function startEventStream(message) {
+// 在页面显示消息（不保存）
+function displayMessage(content, isAssistant) {
+    welcomeMessage.style.display = 'none';
+    
+    const messageWrapper = document.createElement('div');
+    messageWrapper.className = `chat-bubble max-w-4xl mx-auto mb-6 ${isAssistant ? '' : 'flex justify-end'}`;
+
+    if (isAssistant) {
+        // AI 消息
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'ai-message relative group';
+
+        const renderedContent = DOMPurify.sanitize(marked.parse(content));
+        
+        const messageContainer = document.createElement('div');
+        messageContainer.className = 'message-container';
+        messageContainer.innerHTML = renderedContent;
+        
+        messageDiv.appendChild(messageContainer);
+        
+        // 检查内容是否超过300px
+        setTimeout(() => {
+            if (messageContainer.scrollHeight > 300) {
+                const expandBtn = document.createElement('button');
+                expandBtn.className = 'expand-button w-full text-center py-2 text-blue-600 hover:text-blue-700 font-medium text-sm';
+                expandBtn.innerHTML = `
+                    <div class="flex items-center justify-center gap-1">
+                        <span>展开更多</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 expand-icon transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </div>
+                `;
+                
+                expandBtn.onclick = () => {
+                    const isExpanded = messageContainer.classList.contains('expanded');
+                    if (isExpanded) {
+                        messageContainer.classList.remove('expanded');
+                        expandBtn.innerHTML = `
+                            <div class="flex items-center justify-center gap-1">
+                                <span>展开更多</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 expand-icon transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        `;
+                    } else {
+                        messageContainer.classList.add('expanded');
+                        expandBtn.innerHTML = `
+                            <div class="flex items-center justify-center gap-1">
+                                <span>收起</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 expand-icon transition-transform rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        `;
+                    }
+                };
+                
+                messageDiv.appendChild(expandBtn);
+            }
+        }, 100);
+
+        // 添加复制按钮
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'absolute top-3 right-3 p-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs transition-all duration-200 flex items-center gap-1 opacity-0 group-hover:opacity-100';
+        copyBtn.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span>复制</span>
+        `;
+        copyBtn.onclick = () => {
+            navigator.clipboard.writeText(content).then(() => {
+                copyBtn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span class="text-green-600">已复制</span>
+                `;
+                setTimeout(() => {
+                    copyBtn.innerHTML = `
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        <span>复制</span>
+                    `;
+                }, 2000);
+            });
+        };
+        messageDiv.appendChild(copyBtn);
+        
+        messageWrapper.appendChild(messageDiv);
+    } else {
+        // 用户消息
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'user-message';
+        messageDiv.textContent = content;
+        messageWrapper.appendChild(messageDiv);
+    }
+
+    chatArea.appendChild(messageWrapper);
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function startEventStream(message) {
     if (currentEventSource) {
         currentEventSource.close();
+        currentEventSource = null;
     }
 
-    // 选项值，
-    // 组装01；http://localhost:8090/api/v1/ollama/generate_stream?message=Hello&model=deepseek-r1:1.5b
-    // 组装02；http://localhost:8090/api/v1/openai/generate_stream?message=Hello&model=gpt-4o
     const ragTag = document.getElementById('ragSelect').value;
     const aiModelSelect = document.getElementById('aiModel');
-    const aiModelValue = aiModelSelect.value; // 获取选中的 aiModel 的 value
-    const aiModelModel = aiModelSelect.options[aiModelSelect.selectedIndex].getAttribute('model'); // 获取选中的 aiModel 的 model 属性
+    const aiModelValue = aiModelSelect.value;
+    const aiModelModel = aiModelSelect.options[aiModelSelect.selectedIndex].getAttribute('model');
 
     let url;
-
-    if (ragTag) {
-        url = `http://localhost:8090/api/v1/${aiModelValue}/generate_stream_rag?message=${encodeURIComponent(message)}&ragTag=${encodeURIComponent(ragTag)}&model=${encodeURIComponent(aiModelModel)}`;
+    
+    // 检查是否是日志查询（如果 ELK 已连接且消息包含日志相关关键词）
+    const isLogQuery = elkConnected && (
+        message.includes('日志') || 
+        message.includes('错误') || 
+        message.includes('error') ||
+        message.includes('查询') ||
+        message.includes('统计') ||
+        message.includes('分析')
+    );
+    
+    if (isLogQuery) {
+        // 使用 ELK MCP 进行日志分析
+        url = `http://localhost:8090/api/v1/elk-mcp/analyze_stream?message=${encodeURIComponent(message)}`;
+    } else if (ragTag) {
+        url = `http://localhost:8090/api/v1/${aiModelValue}/generate_stream_rag?message=${encodeURIComponent(message)}&ragTag=${encodeURIComponent(ragTag)}&model=${encodeURIComponent(aiModelModel)}&conversationId=${encodeURIComponent(currentChatId)}`;
     } else {
-        url = `http://localhost:8090/api/v1/${aiModelValue}/generate_stream?message=${encodeURIComponent(message)}&model=${encodeURIComponent(aiModelModel)}`;
+        url = `http://localhost:8090/api/v1/${aiModelValue}/generate_stream?message=${encodeURIComponent(message)}&model=${encodeURIComponent(aiModelModel)}&conversationId=${encodeURIComponent(currentChatId)}`;
     }
+
+    // 立即显示"生成中"提示和停止按钮
+    const loadingMessageWrapper = document.createElement('div');
+    loadingMessageWrapper.className = 'chat-bubble max-w-4xl mx-auto mb-6';
+    loadingMessageWrapper.id = 'loading-message';
+    
+    const loadingMessageDiv = document.createElement('div');
+    loadingMessageDiv.className = 'ai-message relative';
+    
+    if (isLogQuery) {
+        loadingMessageDiv.innerHTML = `
+            <div class="flex items-center gap-3 text-gray-500">
+                <div class="flex gap-1">
+                    <span class="w-2 h-2 bg-green-500 rounded-full animate-bounce" style="animation-delay: 0ms"></span>
+                    <span class="w-2 h-2 bg-green-500 rounded-full animate-bounce" style="animation-delay: 150ms"></span>
+                    <span class="w-2 h-2 bg-green-500 rounded-full animate-bounce" style="animation-delay: 300ms"></span>
+                </div>
+                <span>🔍 正在查询日志并分析...</span>
+            </div>
+        `;
+    } else {
+        loadingMessageDiv.innerHTML = `
+            <div class="flex items-center gap-3 text-gray-500">
+                <div class="flex gap-1">
+                    <span class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 0ms"></span>
+                    <span class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 150ms"></span>
+                    <span class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 300ms"></span>
+                </div>
+                <span>正在生成回答...</span>
+            </div>
+        `;
+    }
+    
+    loadingMessageWrapper.appendChild(loadingMessageDiv);
+    chatArea.appendChild(loadingMessageWrapper);
+    chatArea.scrollTop = chatArea.scrollHeight;
+    welcomeMessage.style.display = 'none';
+    
+    // 立即显示停止按钮
+    showStopButton();
 
     currentEventSource = new EventSource(url);
     let accumulatedContent = '';
     let tempMessageDiv = null;
+    let hasReceivedData = false;
 
     currentEventSource.onmessage = function(event) {
         try {
@@ -253,45 +449,123 @@ function appendMessage(content, isAssistant = false, saveToStorage = true) {
                 const newContent = data.result.output.content;
                 accumulatedContent += newContent;
 
-                // 首次创建临时消息容器
-                if (!tempMessageDiv) {
-                    tempMessageDiv = document.createElement('div');
-                    tempMessageDiv.className = 'max-w-4xl mx-auto mb-4 p-4 rounded-lg bg-gray-100 markdown-body relative';
-                    chatArea.appendChild(tempMessageDiv);
-                    welcomeMessage.style.display = 'none';
+                // 首次收到数据时，移除"生成中"提示，创建真实消息容器
+                if (!hasReceivedData) {
+                    hasReceivedData = true;
+                    const loadingMsg = document.getElementById('loading-message');
+                    if (loadingMsg) {
+                        loadingMsg.remove();
+                    }
                 }
 
-                // 直接更新文本内容（先不解析Markdown）
-                tempMessageDiv.textContent = accumulatedContent;
+                // 创建临时消息容器
+                if (!tempMessageDiv) {
+                    const messageWrapper = document.createElement('div');
+                    messageWrapper.className = 'chat-bubble max-w-4xl mx-auto mb-6';
+                    
+                    tempMessageDiv = document.createElement('div');
+                    tempMessageDiv.className = 'ai-message relative group';
+                    
+                    const messageContent = document.createElement('div');
+                    messageContent.className = 'message-content';
+                    
+                    tempMessageDiv.appendChild(messageContent);
+                    messageWrapper.appendChild(tempMessageDiv);
+                    chatArea.appendChild(messageWrapper);
+                }
+
+                // 更新消息内容
+                const messageContent = tempMessageDiv.querySelector('.message-content');
+                messageContent.textContent = accumulatedContent;
                 chatArea.scrollTop = chatArea.scrollHeight;
             }
 
             if (data.result?.output?.properties?.finishReason === 'STOP') {
                 currentEventSource.close();
+                currentEventSource = null;
+                showSubmitButton();
 
-                // 流式传输完成后进行最终渲染
+                // 流式传输完成，保存 AI 回答到 localStorage
                 const finalContent = accumulatedContent;
-                tempMessageDiv.innerHTML = DOMPurify.sanitize(marked.parse(finalContent));
+                saveMessageToStorage(finalContent, true);
+                
+                // 更新页面显示（添加 Markdown 渲染和按钮）
+                const messageContent = tempMessageDiv.querySelector('.message-content');
+                messageContent.innerHTML = DOMPurify.sanitize(marked.parse(finalContent));
+
+                // 检查内容是否超过300px，如果超过则添加展开按钮
+                setTimeout(() => {
+                    if (messageContent.scrollHeight > 300) {
+                        messageContent.classList.add('message-container');
+                        
+                        const expandBtn = document.createElement('button');
+                        expandBtn.className = 'expand-button w-full text-center py-2 text-blue-600 hover:text-blue-700 font-medium text-sm';
+                        expandBtn.innerHTML = `
+                            <div class="flex items-center justify-center gap-1">
+                                <span>展开更多</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 expand-icon transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        `;
+                        
+                        expandBtn.onclick = () => {
+                            const isExpanded = messageContent.classList.contains('expanded');
+                            if (isExpanded) {
+                                messageContent.classList.remove('expanded');
+                                expandBtn.innerHTML = `
+                                    <div class="flex items-center justify-center gap-1">
+                                        <span>展开更多</span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 expand-icon transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    </div>
+                                `;
+                            } else {
+                                messageContent.classList.add('expanded');
+                                expandBtn.innerHTML = `
+                                    <div class="flex items-center justify-center gap-1">
+                                        <span>收起</span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 expand-icon transition-transform rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    </div>
+                                `;
+                            }
+                        };
+                        
+                        tempMessageDiv.appendChild(expandBtn);
+                    }
+                }, 100);
 
                 // 添加复制按钮
                 const copyBtn = document.createElement('button');
-                copyBtn.className = 'absolute top-2 right-2 p-1 bg-gray-200 rounded-md text-xs';
-                copyBtn.textContent = '复制';
+                copyBtn.className = 'absolute top-3 right-3 p-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs transition-all duration-200 flex items-center gap-1 opacity-0 group-hover:opacity-100';
+                copyBtn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                    <span>复制</span>
+                `;
                 copyBtn.onclick = () => {
                     navigator.clipboard.writeText(finalContent).then(() => {
-                        copyBtn.textContent = '已复制';
-                        setTimeout(() => copyBtn.textContent = '复制', 2000);
+                        copyBtn.innerHTML = `
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                            </svg>
+                            <span class="text-green-600">已复制</span>
+                        `;
+                        setTimeout(() => {
+                            copyBtn.innerHTML = `
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
+                                <span>复制</span>
+                            `;
+                        }, 2000);
                     });
                 };
                 tempMessageDiv.appendChild(copyBtn);
-
-                // 保存到本地存储
-                if (currentChatId) {
-                    // 正确的数据结构应该是对象包含messages数组
-                    const chatData = JSON.parse(localStorage.getItem(`chat_${currentChatId}`) || '{"name": "新聊天", "messages": []}');
-                    chatData.messages.push({ content: finalContent, isAssistant: true });
-                    localStorage.setItem(`chat_${currentChatId}`, JSON.stringify(chatData));
-                }
             }
         } catch (e) {
             console.error('Error parsing event data:', e);
@@ -299,23 +573,114 @@ function appendMessage(content, isAssistant = false, saveToStorage = true) {
     };
 
     currentEventSource.onerror = function(error) {
-        console.error('EventSource error:', error);
-        currentEventSource.close();
+        console.warn('⚠️ EventSource 连接关闭:', error);
+        
+        if (currentEventSource) {
+            currentEventSource.close();
+            currentEventSource = null;
+        }
+        
+        showSubmitButton();
+        
+        // 如果已经有累积的内容，保存它
+        if (accumulatedContent && accumulatedContent.trim().length > 0) {
+            console.log('💾 保存已生成的内容 (连接中断)');
+            saveMessageToStorage(accumulatedContent, true);
+            
+            // 更新页面显示
+            if (tempMessageDiv) {
+                const messageContent = tempMessageDiv.querySelector('.message-content');
+                if (messageContent) {
+                    messageContent.innerHTML = DOMPurify.sanitize(marked.parse(accumulatedContent));
+                }
+            }
+        } else {
+            // 移除"生成中"提示
+            const loadingMsg = document.getElementById('loading-message');
+            if (loadingMsg) {
+                loadingMsg.remove();
+            }
+            
+            // 只有在没有收到任何数据时才显示错误
+            if (!hasReceivedData) {
+                const errorWrapper = document.createElement('div');
+                errorWrapper.className = 'chat-bubble max-w-4xl mx-auto mb-6';
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'ai-message relative';
+                errorDiv.innerHTML = `
+                    <div class="flex items-center gap-2 text-red-600">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span>连接失败，请检查后端服务是否运行</span>
+                    </div>
+                `;
+                errorWrapper.appendChild(errorDiv);
+                chatArea.appendChild(errorWrapper);
+            }
+        }
     };
 }
 
 submitBtn.addEventListener('click', () => {
-    const message = messageInput.value.trim();
-    if (!message) return;
+    if (currentEventSource) {
+        // 正在输出中，点击停止
+        stopGeneration();
+    } else {
+        // 提交按钮被点击
+        const message = messageInput.value.trim();
+        if (!message) return;
 
-    if (!currentChatId) {
-        createNewChat();
+        if (!currentChatId) {
+            createNewChat();
+        }
+
+        // 1. 保存用户消息到 localStorage
+        saveMessageToStorage(message, false);
+        
+        // 2. 在页面显示用户消息
+        displayMessage(message, false);
+        
+        messageInput.value = '';
+        
+        // 3. 开始流式输出
+        startEventStream(message);
     }
-
-    appendMessage(message, false);
-    messageInput.value = '';
-    startEventStream(message);
 });
+
+function stopGeneration() {
+    if (currentEventSource) {
+        // 直接关闭连接，不调用后端暂停接口
+        currentEventSource.close();
+        currentEventSource = null;
+        showSubmitButton();
+        
+        console.log('对话已停止，可以发送新消息');
+    }
+}
+
+function showStopButton() {
+    submitBtn.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+        </svg>
+        <span class="font-medium">停止</span>
+    `;
+    submitBtn.className = 'px-6 py-2.5 bg-red-600 text-white rounded-full hover:bg-red-700 flex items-center gap-2 transition-all duration-200 shadow-sm hover:shadow-md';
+    submitBtn.disabled = false;
+}
+
+function showSubmitButton() {
+    submitBtn.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+        </svg>
+        <span class="font-medium">发送</span>
+    `;
+    submitBtn.className = 'px-6 py-2.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 flex items-center gap-2 transition-all duration-200 shadow-sm hover:shadow-md';
+    submitBtn.disabled = false;
+}
 
 messageInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -325,6 +690,14 @@ messageInput.addEventListener('keypress', (e) => {
 });
 
 newChatBtn.addEventListener('click', createNewChat);
+
+// 清除记忆按钮事件
+document.getElementById('clearMemoryBtn').addEventListener('click', () => {
+    if (confirm('确定要清除当前会话的记忆吗？这不会删除聊天记录，只会让AI忘记之前的对话内容。')) {
+        clearServerMemory();
+        alert('记忆已清除');
+    }
+});
 
 toggleSidebarBtn.addEventListener('click', () => {
     sidebar.classList.toggle('-translate-x-full');
@@ -340,12 +713,6 @@ function updateSidebarIcon() {
     }
 }
 
-// Initialize
-updateChatList();
-const savedChatId = localStorage.getItem('currentChatId');
-if (savedChatId) {
-    loadChat(savedChatId);
-}
 
 // Handle window resize for responsive design
 window.addEventListener('resize', () => {
@@ -355,13 +722,6 @@ window.addEventListener('resize', () => {
         sidebar.classList.add('-translate-x-full');
     }
 });
-
-// Initial check for mobile devices
-if (window.innerWidth <= 768) {
-    sidebar.classList.add('-translate-x-full');
-}
-
-updateSidebarIcon();
 
 // 上传知识下拉菜单控制
 const uploadMenuButton = document.getElementById('uploadMenuButton');
@@ -386,3 +746,68 @@ document.querySelectorAll('#uploadMenu a').forEach(item => {
         uploadMenu.classList.add('hidden');
     });
 });
+
+// ========== ELK MCP 功能 ==========
+
+// ELK 配置弹窗控制
+const elkConfigBtn = document.getElementById('elkConfigBtn');
+const elkConfigModal = document.getElementById('elkConfigModal');
+const closeElkModal = document.getElementById('closeElkModal');
+const elkStatusDot = document.getElementById('elkStatusDot');
+
+// 打开 ELK 配置弹窗
+elkConfigBtn.addEventListener('click', () => {
+    elkConfigModal.classList.remove('hidden');
+});
+
+// 关闭弹窗
+closeElkModal.addEventListener('click', () => {
+    elkConfigModal.classList.add('hidden');
+});
+
+// 关闭按钮
+document.getElementById('closeElkModalBtn').addEventListener('click', () => {
+    elkConfigModal.classList.add('hidden');
+});
+
+// 点击背景关闭弹窗
+elkConfigModal.addEventListener('click', (e) => {
+    if (e.target === elkConfigModal) {
+        elkConfigModal.classList.add('hidden');
+    }
+});
+
+// 检查 ELK MCP 状态
+async function checkElkMcpStatus() {
+    try {
+        const response = await fetch('http://localhost:8090/api/v1/elk-mcp/status');
+        const result = await response.json();
+        
+        if (result.code === '0000' && result.data) {
+            elkConnected = result.data.connected;
+            updateElkStatus(elkConnected);
+        }
+    } catch (error) {
+        console.error('检查 ELK MCP 状态失败:', error);
+        updateElkStatus(false);
+    }
+}
+
+// 更新 ELK 状态显示
+function updateElkStatus(connected) {
+    if (connected) {
+        elkStatusDot.className = 'w-2 h-2 rounded-full bg-green-500';
+        elkConfigBtn.className = 'flex items-center gap-2 px-4 py-2 bg-green-50 hover:bg-green-100 rounded-full transition-all duration-200';
+        elkConfigBtn.querySelector('svg').classList.add('text-green-600');
+        elkConfigBtn.querySelector('span').classList.add('text-green-600');
+    } else {
+        elkStatusDot.className = 'w-2 h-2 rounded-full bg-gray-400';
+        elkConfigBtn.className = 'flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-full transition-all duration-200';
+        elkConfigBtn.querySelector('svg').classList.remove('text-green-600');
+        elkConfigBtn.querySelector('span').classList.remove('text-green-600');
+    }
+}
+
+// 定期检查 ELK MCP 状态
+setInterval(checkElkMcpStatus, 30000); // 每30秒检查一次
+

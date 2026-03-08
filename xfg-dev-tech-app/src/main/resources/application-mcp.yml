@@ -1,0 +1,16 @@
+spring:
+  ai:
+    mcp:
+      client:
+        transport:
+          stdio:
+            servers:
+              elk:
+                command: node
+                args:
+                  - mcp-services/elk/index.js
+                env:
+                  ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:http://localhost:9200}
+                  ELASTICSEARCH_USER: ${ELASTICSEARCH_USER:}
+                  ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_PASSWORD:}
+

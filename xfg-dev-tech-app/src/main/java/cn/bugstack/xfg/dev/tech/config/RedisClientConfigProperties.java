@@ -1,4 +1,4 @@
-package cn.bugstack.cy.dev.tech.config;
+package cn.bugstack.xfg.dev.tech.config;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;

@@ -1,0 +1,11 @@
+# Elasticsearch 配置
+elasticsearch:
+  url: http://localhost:9200
+  # 如果启用了安全功能，取消注释以下配置
+  # username: elastic
+  # password: changeme
+
+# 日志配置
+logging:
+  path: ./data/log
+

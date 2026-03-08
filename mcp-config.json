@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "elk": {
+      "command": "node",
+      "args": [
+        "mcp-services/elk/index.js"
+      ],
+      "env": {
+        "ELASTICSEARCH_URL": "http://localhost:9200",
+        "ELASTICSEARCH_USER": "elastic",
+        "ELASTICSEARCH_PASSWORD": "changeme"
+      }
+    }
+  }
+}
+
